@@ -151,7 +151,7 @@ VerifyReport run_verify(board_type board, hand_type hand, int mate_ply, int ill,
     if(report.white_first){
         board_type b = board;
         hand_type h = hand;
-        if(white_legal_evite(&b, &h, wk).size() == 0){
+        if(gen_white_evasions(&b, &h, wk).size() == 0){
             report.invalid = true;
             report.error = u8"既に詰んでいます";
             return report;
@@ -210,11 +210,11 @@ VerifyReport run_verify(board_type board, hand_type hand, int mate_ply, int ill,
         if(solver.path_depth.count(child_p)){
             return 0;
         };
-        solver.mid_unlimited(child_p, DFPN_INF, DFPN_INF);
-        if(child_p->pn == 0){
+        solver.search(child_p, PLY_UNLIMITED);
+        if(solver.proved(child_p, PLY_UNLIMITED)){
             return 1;
         };
-        if(child_p->dn == 0){
+        if(solver.disproved(child_p, PLY_UNLIMITED)){
             return 0;
         };
         return -1;
@@ -227,16 +227,22 @@ VerifyReport run_verify(board_type board, hand_type hand, int mate_ply, int ill,
         };
         return out;
     };
+    /* 手数制限付きの判定用のソルバ。置換表は手数をまたいで使い回せるので、検査を通して1つを使う
+       (③の経路とは別にして、作意の経路上の局面を千日手として扱わない: 従来と同じ判定) */
+    DfpnSolver lsolver;
+    lsolver.node_limit = 0;
     /* 手数制限付きで、攻方の局面 boards で move を指して limit 手以内に詰むか */
     auto black_move_mates_within = [&](const boards_type & boards, int node_ill, Move move, int limit)->bool{
-        DfpnSolver ls;
-        ls.node_limit = 0;
-        const Node* b_p = ls.store(Node(copy_boards(&ls, boards), node_ill, limit));
+        DfpnSolver & ls = lsolver;
+        const Node* b_p = ls.store(Node(copy_boards(&ls, boards), node_ill, PLY_UNLIMITED));
         b_p->expand(&(ls.all_boards), &(ls.all_nodes));
         for(const Edge & e:b_p->child_edges){
             if(e.move == move){
-                ls.mid(e.node, DFPN_INF, DFPN_INF);
-                return e.node->pn == 0;
+                /* 根(b_p)に戻るのは千日手。根を経路に載せて調べる */
+                int d = ls.path_enter(b_p);
+                ls.search(e.node, limit);
+                ls.path_leave(b_p, d);
+                return ls.proved(e.node, limit);
             };
         };
         return false;
@@ -246,11 +252,10 @@ VerifyReport run_verify(board_type board, hand_type hand, int mate_ply, int ill,
         if(limit <= 0){
             return false;
         };
-        DfpnSolver ls;
-        ls.node_limit = 0;
-        const Node* b_p = ls.store(Node(copy_boards(&ls, boards), node_ill, limit));
-        ls.mid(b_p, DFPN_INF, DFPN_INF);
-        return b_p->pn == 0;
+        DfpnSolver & ls = lsolver;
+        const Node* b_p = ls.store(Node(copy_boards(&ls, boards), node_ill, PLY_UNLIMITED));
+        ls.search(b_p, limit);
+        return ls.proved(b_p, limit);
     };
 
     std::vector<std::string> & out = report.lines;
@@ -329,7 +334,7 @@ VerifyReport run_verify(board_type board, hand_type hand, int mate_ply, int ill,
             unwind();
             return false;
         };
-        std::unordered_set<Move> legal = legal_moves(true, &board, &hand, get_wk(&board));
+        MoveList legal = gen_legal_moves(true, &board, &hand, get_wk(&board));
         std::ostringstream os;
         os << u8"[" << (ply + 1) << u8"手目 残り" << remain << u8"手] 候補局面 " << node_p->boards().size()
            << u8" / 攻方の手 " << node_p->child_edges.size() << u8" / 詰む手 " << mates.size();
@@ -411,7 +416,7 @@ VerifyReport run_verify(board_type board, hand_type hand, int mate_ply, int ill,
         if(line_pos < line.size() && line[line_pos].rfind(u8"△", 0) == 0){
             wwant = line[line_pos].substr(std::string(u8"△").size());
         };
-        std::unordered_set<Move> replies = white_legal_evite(&nb, &nh, get_wk(&nb));
+        MoveList replies = gen_white_evasions(&nb, &nh, get_wk(&nb));
         std::unordered_map<const Node*, bool> longest_memo;
         std::vector<std::pair<Move, const Node*> > candidates;
         for(const Move & m:replies){

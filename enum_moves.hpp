@@ -1,3 +1,11 @@
+/*
+ * enum_moves.hpp
+ * このファイルの盤面表現と合法手生成は HiraganaSuisho の Board.py を C++ に移植したものです。
+ *   https://github.com/tayayan/HiraganaSuisho
+ *   Copyright (c) 2023 tayayan
+ *   Released under the MIT license (本文は LICENSE を参照)
+ * xzg17 による変更・追加部分: Copyright 2026 xzg17, MIT-0
+ */
 #ifndef _ENUM_MOVES_HPP_
 #define _ENUM_MOVES_HPP_
 
@@ -20,12 +28,9 @@ inline unsigned char get_wk(const board_type *board){
     return n;
 };
 
-std::unordered_set<Move> black_move(const board_type *board){
-    std::unordered_set<Move> s;
-    int i;
-    unsigned char n;
-    n = BOARD_START;
-    while(n != BOARD_END){
+/* 攻方の駒 1 つ(マス n)の擬似合法手を s に足す(整列はしない) */
+inline void black_piece_moves(const board_type *board, unsigned char n, MoveList & s){
+        int i;
         int p = (*board)[n];
         if(p == B_PAWN){
             LIMITED_SET to_nums;
@@ -86,6 +91,7 @@ std::unordered_set<Move> black_move(const board_type *board){
             };
         };
         if(p == B_KING){
+            /* 玉は成れない(以前は敵陣で「成る手」も作っていた) */
             LIMITED_SET to_nums;
             direction_N(n, to_nums);
             direction_S(n, to_nums);
@@ -94,9 +100,6 @@ std::unordered_set<Move> black_move(const board_type *board){
             direction_SEW(n, to_nums);
             ITERATE_LIMITED_SET(i, to_nums){
                 s.insert(make_move(n, i, NONPROMOTE));
-                if(i < RANK3_END || n < RANK3_END){
-                    s.insert(make_move(n, i, PROMOTE));
-                };
             };
         };
         if(p == B_BISHOP){
@@ -142,12 +145,20 @@ std::unordered_set<Move> black_move(const board_type *board){
                 s.insert(make_move(n, i, NONPROMOTE));
             };
         };
+};
+MoveList black_move(const board_type *board){
+    MoveList s;
+    unsigned char n;
+    n = BOARD_START;
+    while(n != BOARD_END){
+        black_piece_moves(board, n, s);
         n += 1;
     };
+    s.finalize();
     return s;
 };
-std::unordered_set<Move> white_move(const board_type* board){
-    std::unordered_set<Move> s;
+MoveList white_move(const board_type* board){
+    MoveList s;
     int i, n;
     n = BOARD_START;
     while(n != BOARD_END){
@@ -266,7 +277,17 @@ std::unordered_set<Move> white_move(const board_type* board){
         };
         n += 1;
     };
+    s.finalize();
     return s;
+};
+/* 攻方の玉が盤上にあるか */
+inline bool has_bking(const board_type *board){
+    for(int i = BOARD_START;i < BOARD_END;i++){
+        if((*board)[i] == B_KING){
+            return true;
+        };
+    };
+    return false;
 };
 int is_check_bking(const board_type *board){
     unsigned char i, n, a;
@@ -456,16 +477,18 @@ int is_check_wking(const board_type *board, unsigned char wk_pos){
     return 0;
 };    
 
-std::unordered_set<Move> legal_moves(bool turn, board_type *board, hand_type *hand,const int wk_pos){
-    std::unordered_set<Move> s;
+MoveList legal_moves(bool turn, board_type *board, hand_type *hand,const int wk_pos){
+    MoveList s;
     unsigned char piece, i, j, n, a;
     if(turn){
+        /* 攻方に玉が無ければ(普通の詰将棋)自玉への王手を調べる必要はない */
+        const bool has_bk = has_bking(board);
         for(auto move:black_move(board)){
             piece = (*board)[GET_MOVE_TO(move)];
             if(IS_W(piece) || piece == EMPTY){
                 (*board)[GET_MOVE_TO(move)] = (*board)[GET_MOVE_FROM(move)];
                 (*board)[GET_MOVE_FROM(move)] = EMPTY;
-                if(is_check_bking(board)){
+                if(has_bk && is_check_bking(board)){
                     (*board)[GET_MOVE_FROM(move)] = (*board)[GET_MOVE_TO(move)];
                     (*board)[GET_MOVE_TO(move)] = piece;
                     continue;
@@ -484,7 +507,7 @@ std::unordered_set<Move> legal_moves(bool turn, board_type *board, hand_type *ha
         if((*hand)[0] != 0){
             ITERATE_LIMITED_SET(i, p){
                 (*board)[i] = WALL;
-                if(is_check_bking(board)){
+                if(has_bk && is_check_bking(board)){
                     (*board)[i] = EMPTY;
                     continue;
                 };
@@ -495,7 +518,7 @@ std::unordered_set<Move> legal_moves(bool turn, board_type *board, hand_type *ha
         if((*hand)[1] != 0){
             ITERATE_LIMITED_SET(i, p){
                 (*board)[i] = WALL;
-                if(is_check_bking(board)){
+                if(has_bk && is_check_bking(board)){
                     (*board)[i] = EMPTY;
                     continue;
                 };
@@ -506,7 +529,7 @@ std::unordered_set<Move> legal_moves(bool turn, board_type *board, hand_type *ha
         if((*hand)[2] != 0){
             ITERATE_LIMITED_SET(i, p){
                 (*board)[i] = WALL;
-                if(is_check_bking(board)){
+                if(has_bk && is_check_bking(board)){
                     (*board)[i] = EMPTY;
                     continue;
                 };
@@ -517,7 +540,7 @@ std::unordered_set<Move> legal_moves(bool turn, board_type *board, hand_type *ha
         if((*hand)[3] != 0){
             ITERATE_LIMITED_SET(i, p){
                 (*board)[i] = WALL;
-                if(is_check_bking(board)){
+                if(has_bk && is_check_bking(board)){
                     (*board)[i] = EMPTY;
                     continue;
                 };
@@ -529,7 +552,7 @@ std::unordered_set<Move> legal_moves(bool turn, board_type *board, hand_type *ha
             ITERATE_LIMITED_SET(i, p){
                 if(RANK3_START <= i){
                     (*board)[i] = WALL;
-                    if(is_check_bking(board)){
+                    if(has_bk && is_check_bking(board)){
                         (*board)[i] = EMPTY;
                         continue;
                     };
@@ -542,7 +565,7 @@ std::unordered_set<Move> legal_moves(bool turn, board_type *board, hand_type *ha
             ITERATE_LIMITED_SET(i, p){
                 if(RANK2_START <= i){
                     (*board)[i] = WALL;
-                    if(is_check_bking(board)){
+                    if(has_bk && is_check_bking(board)){
                         (*board)[i] = EMPTY;
                         continue;
                     };
@@ -582,7 +605,7 @@ std::unordered_set<Move> legal_moves(bool turn, board_type *board, hand_type *ha
                 #endif
                 if(p.count(a)){
                     (*board)[a] = B_PAWN;
-                    std::unordered_set<Move> s2 = legal_moves(!turn, board, hand, wk_pos);
+                    MoveList s2 = legal_moves(!turn, board, hand, wk_pos);
                     if(s2.size() == 0){
                         p.erase(a);
                     };
@@ -592,7 +615,7 @@ std::unordered_set<Move> legal_moves(bool turn, board_type *board, hand_type *ha
             ITERATE_LIMITED_SET(i, p){
                 if(RANK2_START <= i){
                     (*board)[i] = WALL;
-                    if(is_check_bking(board)){
+                    if(has_bk && is_check_bking(board)){
                         (*board)[i] = EMPTY;
                         continue;
                     };
@@ -731,7 +754,7 @@ std::unordered_set<Move> legal_moves(bool turn, board_type *board, hand_type *ha
                 #endif
                 if(p.count(a)){
                     (*board)[a] = W_PAWN;
-                    std::unordered_set<Move> s2 = legal_moves(!turn, board, hand, wk_pos);
+                    MoveList s2 = legal_moves(!turn, board, hand, wk_pos);
                     if(s2.size() == 0){
                         p.erase(a);
                     };
@@ -751,6 +774,7 @@ std::unordered_set<Move> legal_moves(bool turn, board_type *board, hand_type *ha
             };
         };
     };
+    s.finalize();
     return s;
 };
 

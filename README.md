@@ -1,4 +1,4 @@
-# BMc_1117 — ついたて詰将棋の完全性検査
+# BMc_1202 — ついたて詰将棋の完全性検査
 
 ついたて詰将棋（攻方には玉方の駒が見えない詰将棋）を df-pn で解き、
 作品が指定手数で完全かどうかを調べるツール群です。
@@ -11,11 +11,11 @@
 
 ## ビルド
 
-C++17 のコンパイラ（g++ 7 以降、MinGW-w64 など）を使います。
+C++17 のコンパイラ（g++ 7 以降、MinGW-w64 など）を使います。ビットボードに 128bit 整数（`unsigned __int128`）を使うので、64bit の g++ / clang が必要です。
 各 `.cpp` は同じフォルダの `*.hpp` を読み込みます。分割コンパイルは要らないので、1ファイルずつコンパイルしてください。
 
 ```sh
-# Linux / macOS(両環境とも手元に無いので動作保証外)
+# Linux / macOS
 g++ -O2 -std=c++17 -o bmc_tui   tui.cpp     # TUI
 g++ -O2 -std=c++17 -o bmc_verify verify.cpp   # 完全性検査 (CLI)
 g++ -O2 -std=c++17 -o bmc       main.cpp    # ソルバ (CLI)
@@ -34,7 +34,7 @@ g++ -O2 -std=c++17 -static -o bmc.exe       main.cpp
 
 ## TUI (`bmc_tui`) の使い方
 
-起動すると、次のような画面になります（例は `/` で WFP185号 第5回フェアリー短編コンクール第8番(さつき作 13手詰)の局面を読み込み、手数を 13 にしたところ）。
+起動すると、次のような画面になります（例は `/` で 13 手詰の局面を読み込み、手数を 13 にしたところ）。
 
 ```
 ついたて詰将棋 完全性検査 (df-pn)
@@ -168,6 +168,23 @@ bmc [options] <sfen-board> [sfen-hand]
 |---|---|
 | `tui.cpp` | TUI。キー入力は Windows（`ReadConsoleInput`）と POSIX（termios）の両方に対応 |
 | `verify.hpp` / `verify.cpp` | 完全性検査（①②③）と、その CLI |
-| `solver.hpp` | df-pn（手数制限付き / 手数制限なし（千日手対応）/ 玉方の手番から） |
-| `node.hpp` `const_board*.hpp` `enum_moves*.hpp` ほか | 局面・合法手生成・情報集合のノード |
+| `solver.hpp` | df-pn。置換表の鍵に手数を入れず、残り手数で詰み・不詰の再利用を判定する（手数制限付きと手数制限なしを同じ探索で扱い、どちらも千日手は攻方の負け）。玉方の手番からも調べられる |
+| `bitboard.hpp` | ビットボード(81bit)による指し手生成(王手・王手回避・合法手・1手の合法判定)。既定でこちらを使う |
+| `node.hpp` `const_board*.hpp` `enum_moves*.hpp` ほか | 局面・情報集合のノードと、配列による従来の指し手生成(`-DUSE_BITBOARD=0` で従来の生成に切り替え) |
 | `main.cpp` | ソルバの CLI |
+
+## ライセンス
+
+- xzg17 が書いた部分は MIT No Attribution (MIT-0) です。
+- 盤面表現と合法手生成（`directions.hpp`, `enum_moves.hpp`, `const_board.hpp` の `pushed_board`）は
+  [HiraganaSuisho](https://github.com/tayayan/HiraganaSuisho) の `Board.py`（Copyright (c) 2023 tayayan, MIT License）を
+  C++ に移植したもので、その部分は MIT License です。再配布するときは `LICENSE` に含まれる tayayan 氏の著作権表示と MIT License の本文を残してください。
+
+詳細は `LICENSE` を参照してください。
+
+## クレジット
+
+- 盤面表現と合法手生成: [HiraganaSuisho](https://github.com/tayayan/HiraganaSuisho)（tayayan 氏）の `Board.py` のアルゴリズムを C++ に移植しています。王手生成・王手回避の専用生成（`enum_moves_ex.hpp`）と壁付き盤の番号付けは独自に実装したものです。
+- 駒の番号付け（成りは +8、後手は +16）は Apery と同じ定義を使っています（コードは独自実装）。
+- ビットボードによる指し手生成（`bitboard.hpp`）は独自に実装したものです。考え方は R. Grimbergen, "Using Bitboards for Move Generation in Shogi" (ICGA Journal, 2007) と、王手の行き先を「その駒種で玉に利くマス」と「開き王手のマス」に絞る [shtsume](https://github.com/hkijin/shtsume)・[tsuitate-solver](https://github.com/tempakyousuke/tsuitate-solver) の方式を参考にしました。
+- ハッシュの混合には MurmurHash3 の `fmix64`（パブリックドメイン）を使っています。

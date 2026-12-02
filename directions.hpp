@@ -1,3 +1,11 @@
+/*
+ * directions.hpp
+ * このファイルの盤面表現と合法手生成は HiraganaSuisho の Board.py を C++ に移植したものです。
+ *   https://github.com/tayayan/HiraganaSuisho
+ *   Copyright (c) 2023 tayayan
+ *   Released under the MIT license (本文は LICENSE を参照)
+ * xzg17 による変更・追加部分: Copyright 2026 xzg17, MIT-0
+ */
 #ifndef _DIRECTIONS_HPP_
 #define _DIRECTIONS_HPP_
 

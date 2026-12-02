@@ -522,7 +522,7 @@ std::size_t zob_hash(const board_type *board){
         #elif defined(BIT_PIECE)
         unsigned char p = (board[i]&0b00111100)>>2;
         #endif
-        if(p != EMPTY){
+        if(p != EMPTY && p != WALL){ /* 壁(33)は zob_table[32] の範囲外になるので飛ばす */
             x ^= zob_table[p-1][i];
         };
     };

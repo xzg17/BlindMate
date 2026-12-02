@@ -11,19 +11,31 @@ template <typename T, T N>
 class limited_set{
     private:
     T backward_linked_list[N];
-    bool count_array[N];
+    /* 要素が入っているかのビット列。探索の内側で大量に作られるので、
+       作るときに 0 で埋めるのは 64bit 語 (N+63)/64 個だけにする
+       (以前は bool[N] を毎回 N 個埋めていた)。連結リストの配列は要素の分しか読まないので初期化しない。 */
+    static constexpr int WORDS = (N + 63) / 64;
+    unsigned long long bits[WORDS];
     T _size;
     const T end;
+    inline void set_bit(T value, bool on){
+        const unsigned long long m = 1ULL << (value & 63);
+        if(on){
+            bits[value >> 6] |= m;
+        }else{
+            bits[value >> 6] &= ~m;
+        };
+    };
     public:
     T begin;
     T forward_linked_list[N];
-    limited_set():_size(0), begin(-1), end(-1){
-        for(int i=0;i<N;i++){
-            count_array[i] = false;
+    limited_set():_size(0), end(-1), begin(-1){
+        for(int i=0;i<WORDS;i++){
+            bits[i] = 0;
         };
     };
     int count(const T value)const{
-        if(0 <= value && value < N && this->count_array[value]){
+        if(0 <= value && value < N && ((this->bits[value >> 6] >> (value & 63)) & 1ULL)){
             return 1;
         }else{
             return 0;
@@ -39,7 +51,7 @@ class limited_set{
                 forward_linked_list[value] = -1;
             };
             this->begin = value;
-            this->count_array[value] = true;
+            this->set_bit(value, true);
             this->_size += 1;
         };
         return 0;
@@ -54,7 +66,7 @@ class limited_set{
                 forward_linked_list[pre_] = suc_;
                 backward_linked_list[suc_] = pre_;
             };
-            count_array[value] = false;
+            this->set_bit(value, false);
             this->_size -= 1;
         };
         return 0;

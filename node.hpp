@@ -37,6 +37,8 @@ inline int next_remain_ply(int remain_ply){
 
 /* 千日手に依存した値の「有効期限」。-1 は千日手に依存していないことを表す。 */
 #define NO_TAINT (-1)
+/* proof_k の「未証明」 */
+#define PROOF_NONE 2000000000
 
 /* ---------------- df-pn 用の飽和演算 ---------------- */
 inline dfpn_int dfpn_add(dfpn_int a, dfpn_int b){
@@ -101,6 +103,13 @@ class Node{
     /* 手数制限なし探索用。pn/dn が千日手を根拠にしている場合、
        その千日手の相手(経路上の祖先)の深さを覚えておく。-1 なら経路に依存しない。 */
     mutable int taint_depth;
+    /* 手数に依存しない事実(置換表の鍵には手数を入れず、残り手数で再利用を判定する)
+         proof_k    : proof_k 手以内に詰むことが証明済み(未証明は PROOF_NONE)
+         disproof_b : disproof_b 手以内には詰まないことが証明済み(未証明は -1、手数無制限で不詰は PLY_UNLIMITED)
+         last_budget: pn/dn(途中の値)を最後に計算したときの残り手数 */
+    mutable int proof_k;
+    mutable int disproof_b;
+    mutable int last_budget;
 
     //black
     Node(
@@ -120,7 +129,10 @@ class Node{
         expanded(false),
         pn(1),
         dn(1),
-        taint_depth(NO_TAINT)
+        taint_depth(NO_TAINT),
+        proof_k(PROOF_NONE),
+        disproof_b(-1),
+        last_budget(0)
         {
     };
     //white1
@@ -142,7 +154,10 @@ class Node{
         expanded(false),
         pn(1),
         dn(1),
-        taint_depth(NO_TAINT)
+        taint_depth(NO_TAINT),
+        proof_k(PROOF_NONE),
+        disproof_b(-1),
+        last_budget(0)
         {
     };
     //white2
@@ -164,14 +179,17 @@ class Node{
         expanded(false),
         pn(1),
         dn(1),
-        taint_depth(NO_TAINT)
+        taint_depth(NO_TAINT),
+        proof_k(PROOF_NONE),
+        disproof_b(-1),
+        last_budget(0)
         {
     };
 
     /* 攻方の勝ち(詰み)。どの候補局面でも玉方に合法手が無い。 */
     bool is_black_win()const{
         if(this->node_type == IS_W2_NODE){
-            return this->white_boards2.mated;
+            return this->white_boards2.mated();
         };
         return false;
     };
@@ -181,11 +199,11 @@ class Node{
             if(this->remain_ply <= 0){
                 return true;
             };
-            return this->black_boards.legal_moves_set_in_problem.size() == 0;
+            return this->black_boards.legal_moves_set_in_problem().size() == 0;
         };
         if(this->node_type == IS_W2_NODE){
             /* 攻方の手で残り手数を使い切ったが詰んでいない */
-            return (!(this->white_boards2.mated)) && (this->remain_ply <= 0);
+            return (!(this->white_boards2.mated())) && (this->remain_ply <= 0);
         };
         return false;
     };
@@ -216,7 +234,7 @@ class Node{
         };
         if(this->node_type == IS_B_NODE){
             const ConstBoard* sample = *(this->black_boards.boards.begin());
-            for(const Move &move:this->black_boards.legal_moves_set_in_problem){
+            for(const Move &move:this->black_boards.legal_moves_set_in_problem()){
                 /* 攻方が指す。手数はまだ消費しない(反則で指し直しになるかもしれない) */
                 Node new_node(this->black_boards.boards, this->ill, this->remain_ply, all_boards, move);
                 const Node* node_p = &(*(all_nodes->insert(std::move(new_node)).first));
@@ -229,7 +247,7 @@ class Node{
                 this->child_edges.push_back(e);
             };
         }else if(this->node_type == IS_W1_NODE){
-            for(const std::pair<const ans_info, boards_type> & info_boards:this->white_boards1.legal_boards_dict){
+            for(const std::pair<const ans_info, boards_type> & info_boards:this->white_boards1.legal_boards_dict()){
                 Edge e;
                 e.move = this->white_boards1.last_black_move;
                 e.piece = EMPTY;
@@ -246,7 +264,7 @@ class Node{
                 this->child_edges.push_back(e);
             };
         }else if(this->node_type == IS_W2_NODE){
-            for(const std::pair<const ans_info, boards_type> & info_boards:this->white_boards2.boards_dict){
+            for(const std::pair<const ans_info, boards_type> & info_boards:this->white_boards2.boards_dict()){
                 /* 玉方が応じる。1手消費して攻方の手番へ */
                 Node new_node(info_boards.second, this->ill, next_remain_ply(this->remain_ply));
                 Edge e;
