@@ -349,14 +349,16 @@ void put_piece(char ch, unsigned char *board, unsigned char *remain){
     char lower = (char)std::tolower((unsigned char)ch);
     bool white = std::isupper((unsigned char)ch);
     if(lower == 'q'){
+        /* Q = 玉方(後手)の玉、q = 攻方(先手)の玉(双玉)。どちらも盤上に1つだけ。
+           (以前は大文字・小文字を区別せず、常に玉方の玉を置いていた) */
+        const unsigned char king = white ? W_KING : B_KING;
         delete_piece(key_r, key_c, board, remain);
-        /* 玉方の玉は1つだけ */
         for(int i = 0;i < 81;i++){
-            if(board[i] == W_KING){
+            if(board[i] == king){
                 board[i] = EMPTY;
             };
         };
-        board[key_r*9+key_c] = W_KING;
+        board[key_r*9+key_c] = king;
         return;
     };
     for(const PieceKey & pk:piece_keys){
