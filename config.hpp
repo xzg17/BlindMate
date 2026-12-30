@@ -4,6 +4,7 @@
 #define APERY_PIECE
 //#define BIT_PIECE
 #define USE_WALL 1
+#define DEBUG 1
 #define USE_ARRAY_BOARD 1
 /* 1: 指し手生成にビットボード(bitboard.hpp)を使う / 0: 従来の配列による生成(enum_moves*.hpp) */
 #ifndef USE_BITBOARD

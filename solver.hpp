@@ -288,19 +288,20 @@ class DfpnSolver{
         this->raise_taint(node_p, taint);
     };
 
-    /* 子に与える閾値。2番目の子の値 x に対して通常は x + 1。
-       反則が無制限のときは 1+ε (x + 1 + x/4) にする: 指し直しで同じ局面集合に戻れるので千日手が起きやすく、
-       千日手で捨てられた値を探し直すたびに閾値が1ずつしか伸びず、実質的に止まってしまうことがある
-       (w05 を22手進めた69手の局面で確認)。1+ε なら閾値が幾何級数的に伸びる。判定の正しさには影響しない。
-       反則が有限のときは x + 1 の方がわずかに速かったのでそのまま */
+    /* 子に与える閾値: 2番目の子の値 x に対して 1+ε (x + 1 + x/4)。
+       x + 1 だと閾値が1ずつしか伸びず、次の2つの空回りで実質的に止まることがあった。
+         ・兄弟の筋の証明数がほぼ同じとき、少し掘っては乗り換えるのを繰り返す(シーソー効果)。
+           合駒の変化で証明数が百万単位に膨らむと乗り換えが膨大になる
+           (sfen 6p1l/8k/9/5B3/6s1K/8L/9/9/9 b BSL2r4g2s4nl17p の13手検査の③9手目で確認)
+         ・千日手で捨てた値を探し直すたびに閾値が1ずつしか伸びない
+           (反則無制限で w05 を22手進めた69手の局面で確認)
+       1+ε なら閾値が幾何級数的に伸びる。判定の正しさには影響しない */
     static inline dfpn_int next_threshold(const Node* node_p, dfpn_int x){
         if(x == DFPN_INF){
             return DFPN_INF;
         };
-        if(node_p->ill == ILL_UNLIMITED){
-            return dfpn_add(dfpn_inc(x), x / 4);
-        };
-        return dfpn_inc(x);
+        (void)node_p;
+        return dfpn_add(dfpn_inc(x), x / 4);
     };
     /* df-pn の子選択。最良の子と、その子に与える閾値・残り手数を返す */
     const Node* select_child(const Node* node_p, int budget, dfpn_int thpn, dfpn_int thdn, dfpn_int *child_thpn, dfpn_int *child_thdn, int *child_budget)const{
